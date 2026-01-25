@@ -32,6 +32,10 @@ services:
       - ./clickhouse_init:/docker-entrypoint-initdb.d
     networks:
       - dwh-net
+    environment:
+      - CLICKHOUSE_USER=airflow
+      - CLICKHOUSE_PASSWORD=airflow
+      - CLICKHOUSE_DB=avito_dwh
 
   # -------------------------
   # MinIO (S3)
@@ -55,11 +59,18 @@ services:
   # Airflow init
   # -------------------------
   airflow-init:
-    image: apache/airflow:2.8.1
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
     container_name: airflow-init
     depends_on:
       - postgres
     environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
 
@@ -75,17 +86,25 @@ services:
   # Airflow Webserver
   # -------------------------
   airflow-webserver:
-    image: apache/airflow:2.8.1
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
     container_name: airflow-webserver
     depends_on:
       airflow-init:
         condition: service_completed_successfully
     environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     volumes:
       - ./airflow/dags:/opt/airflow/dags
+      - ./dbt:/opt/dbt
     ports:
       - "8080:8080"
     command: webserver
@@ -96,16 +115,24 @@ services:
   # Airflow Scheduler
   # -------------------------
   airflow-scheduler:
-    image: apache/airflow:2.8.1
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
     container_name: airflow-scheduler
     depends_on:
       airflow-init:
         condition: service_completed_successfully
     environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
     volumes:
       - ./airflow/dags:/opt/airflow/dags
+      - ./dbt:/opt/dbt
     command: scheduler
     networks:
       - dwh-net
