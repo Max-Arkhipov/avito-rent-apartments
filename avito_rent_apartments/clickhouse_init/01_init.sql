@@ -56,7 +56,7 @@ PARTITION BY snapshot_date
 ORDER BY ad_id;
 
 CREATE TABLE IF NOT EXISTS ods_dim_flat_scd2 (
-    flat_sk UInt64,
+    flat_sk UUID,,
     ad_id String,
 
     title String,

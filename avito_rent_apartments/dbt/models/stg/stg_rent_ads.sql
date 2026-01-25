@@ -1,4 +1,15 @@
-{{ config(materialized='view') }}
+{{ config(
+    materialized='view',
+    post_hook="
+        INSERT INTO avito_dwh.ctl_file_load
+        (dataset, file_date, file_name)
+        VALUES (
+            'rent_ads',
+            toDate('{{ var('snapshot_date') }}'),
+            concat('rent/', '{{ var('snapshot_date') }}', '.csv')
+        )
+    "
+) }}
 
 select
     id as ad_id,
