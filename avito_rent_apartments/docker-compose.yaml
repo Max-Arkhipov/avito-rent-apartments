@@ -1,0 +1,146 @@
+version: "3.9"
+
+services:
+  # -------------------------
+  # Postgres (Airflow meta)
+  # -------------------------
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - dwh-net
+
+  # -------------------------
+  # ClickHouse (DWH)
+  # -------------------------
+  clickhouse:
+    image: clickhouse/clickhouse-server:23.8
+    container_name: clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./clickhouse_init:/docker-entrypoint-initdb.d
+    networks:
+      - dwh-net
+    environment:
+      - CLICKHOUSE_USER=airflow
+      - CLICKHOUSE_PASSWORD=airflow
+      - CLICKHOUSE_DB=avito_dwh
+
+  # -------------------------
+  # MinIO (S3)
+  # -------------------------
+  minio:
+    image: minio/minio
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    ports:
+      - "9001:9001"
+      - "9002:9000"
+    volumes:
+      - minio_data:/data
+    networks:
+      - dwh-net
+
+  # -------------------------
+  # Airflow init
+  # -------------------------
+  airflow-init:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
+    container_name: airflow-init
+    depends_on:
+      - postgres
+    environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+
+    command: >
+      bash -c "airflow db migrate && airflow users list | grep -q admin ||
+      airflow users create -u admin -p admin -f admin -l admin -r Admin -e
+      admin@example.com"
+
+    networks:
+      - dwh-net
+
+  # -------------------------
+  # Airflow Webserver
+  # -------------------------
+  airflow-webserver:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
+    container_name: airflow-webserver
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./dbt:/opt/dbt
+    ports:
+      - "8080:8080"
+    command: webserver
+    networks:
+      - dwh-net
+
+  # -------------------------
+  # Airflow Scheduler
+  # -------------------------
+  airflow-scheduler:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile # путь к твоему Dockerfile
+    image: airflow-with-dbt:latest
+    # image: apache/airflow:2.8.1
+    container_name: airflow-scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_DEFAULT_REGION: us-east-1
+      AIRFLOW__WEBSERVER__SECRET_KEY: super_secret_airflow_key_123
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./dbt:/opt/dbt
+    command: scheduler
+    networks:
+      - dwh-net
+
+volumes:
+  pg_data:
+  ch_data:
+  minio_data:
+
+networks:
+  dwh-net:

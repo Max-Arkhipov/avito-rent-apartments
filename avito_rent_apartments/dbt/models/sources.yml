@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: avito_raw
+    database: avito_dwh
+    schema: avito_dwh # В Clickhouse dbt-adapter это имя базы данных
+    description: "Сырые данные из MinIO и таблицы управления загрузкой"
+    tables:
+      - name: ctl_file_load
+        description: "Контрольная таблица: логи загруженных файлов из S3"
+
+      - name: stg_rent_ads
+        description: "Стейджинг: данные объявлений в сыром виде (как в CSV)"
+
+      - name: raw_rent_ads
+        description:
+          "Слой Raw: очищенные данные с ReplacingMergeTree для дедупликации"
+
+      - name: ods_dim_flat_scd2
+        description: "Слой ODS: измерение квартир с историей изменений (SCD2)"
+
+      - name: ods_fact_rent_price
+        description: "Слой ODS: факты изменения цен по дням"
+
+      - name: mart_avg_price_city
+        description: "Март: агрегаты средней цены по городам"
